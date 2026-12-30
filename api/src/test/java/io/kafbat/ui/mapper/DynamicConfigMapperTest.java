@@ -12,15 +12,24 @@ import org.springframework.core.io.FileSystemResource;
 class DynamicConfigMapperTest {
 
   @Test
-  void resourceServerSurvivesRoundTrip() {
+  void resourceServerSurvivesRoundTrip() throws Exception {
     var resourceServer = new OAuth2ResourceServerProperties();
     resourceServer.getJwt().setIssuerUri("https://issuer.example.com");
     resourceServer.getJwt().setJwkSetUri("https://issuer.example.com/jwks");
     resourceServer.getJwt().setAudiences(List.of("kafka-ui"));
-    resourceServer.getJwt().setPublicKeyLocation(new FileSystemResource("public.pem"));
+    var publicKeyLocation = new FileSystemResource("public.pem");
+    resourceServer.getJwt().setPublicKeyLocation(publicKeyLocation);
     resourceServer.getOpaquetoken().setIntrospectionUri("https://issuer.example.com/introspect");
 
-    assertThat(roundTrip(resourceServer))
+    var mapper = new DynamicConfigMapperImpl();
+    var dto = mapper.toDto(properties(resourceServer));
+    assertThat(dto.getAuth().getOauth2().getResourceServer().getJwt().getPublicKeyLocation())
+        .isEqualTo(publicKeyLocation.getURI().toString());
+
+    var restored = mapper.fromDto(dto).getAuth().getOauth2().getResourceServer();
+    assertThat(restored.getJwt().getPublicKeyLocation().getURI())
+        .isEqualTo(publicKeyLocation.getURI());
+    assertThat(restored)
         .usingRecursiveComparison()
         .ignoringFields("jwt.publicKeyLocation")
         .isEqualTo(resourceServer);
@@ -37,13 +46,15 @@ class DynamicConfigMapperTest {
   }
 
   private static OAuth2ResourceServerProperties roundTrip(OAuth2ResourceServerProperties resourceServer) {
+    var mapper = new DynamicConfigMapperImpl();
+    return mapper.fromDto(mapper.toDto(properties(resourceServer))).getAuth().getOauth2().getResourceServer();
+  }
+
+  private static PropertiesStructure properties(OAuth2ResourceServerProperties resourceServer) {
     var oauth2 = new OAuthProperties();
     oauth2.setResourceServer(resourceServer);
-    var properties = PropertiesStructure.builder()
+    return PropertiesStructure.builder()
         .auth(PropertiesStructure.Auth.builder().oauth2(oauth2).build())
         .build();
-
-    var mapper = new DynamicConfigMapperImpl();
-    return mapper.fromDto(mapper.toDto(properties)).getAuth().getOauth2().getResourceServer();
   }
 }

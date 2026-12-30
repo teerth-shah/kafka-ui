@@ -10,12 +10,16 @@ import io.kafbat.ui.model.ApplicationConfigPropertiesKafkaClustersInnerDTO;
 import io.kafbat.ui.model.RbacPermissionDTO;
 import io.kafbat.ui.model.rbac.Permission;
 import io.kafbat.ui.util.DynamicConfigOperations;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Optional;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.util.ResourceUtils;
 
 @Mapper(componentModel = "spring")
 public interface DynamicConfigMapper {
@@ -26,7 +30,14 @@ public interface DynamicConfigMapper {
   ApplicationConfigPropertiesDTO toDto(DynamicConfigOperations.PropertiesStructure propertiesStructure);
 
   default String map(Resource resource) {
-    return resource == null ? null : resource.getFilename();
+    if (resource == null) {
+      return null;
+    }
+    try {
+      return resource.getURI().toString();
+    } catch (IOException e) {
+      throw new UncheckedIOException("Unable to resolve public key location", e);
+    }
   }
 
   @Mapping(source = "metrics.store", target = "metrics.store", ignore = true)
@@ -71,8 +82,10 @@ public interface DynamicConfigMapper {
     return null;
   }
 
-  default Resource mapResource(String filename) {
-    return new FileSystemResource(filename);
+  default Resource mapResource(String location) {
+    return ResourceUtils.isUrl(location)
+        ? new DefaultResourceLoader().getResource(location)
+        : new FileSystemResource(location);
   }
 
   default ActionDTO stringToActionDto(String str) {

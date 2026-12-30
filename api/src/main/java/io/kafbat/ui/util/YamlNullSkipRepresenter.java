@@ -1,6 +1,9 @@
 package io.kafbat.ui.util;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
+import org.springframework.core.io.Resource;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.introspector.Property;
 import org.yaml.snakeyaml.nodes.NodeTuple;
@@ -12,6 +15,13 @@ public class YamlNullSkipRepresenter extends Representer {
   public YamlNullSkipRepresenter(DumperOptions options) {
     super(options);
     this.representers.put(Duration.class, data -> this.representScalar(Tag.STR, data.toString()));
+    this.multiRepresenters.put(Resource.class, data -> {
+      try {
+        return this.representScalar(Tag.STR, ((Resource) data).getURI().toString());
+      } catch (IOException e) {
+        throw new UncheckedIOException("Unable to resolve resource location", e);
+      }
+    });
   }
 
   @Override

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.kafbat.ui.config.ClustersProperties;
+import io.kafbat.ui.config.auth.OAuthProperties;
 import jakarta.annotation.Nullable;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,11 +26,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.publisher.Mono;
 
@@ -124,6 +127,29 @@ class DynamicConfigOperationsTest {
         .get()
         .extracting(ps -> ps.getProperty("kafka.clusters[0].name"))
         .isEqualTo("newName");
+  }
+
+  @Test
+  void persistWritesPublicKeyLocationAsUri() throws Exception {
+    Path propsFilePath = tmpDir.resolve("props.yaml");
+    mockEnvWithVars(Map.of(
+        DYNAMIC_CONFIG_ENABLED_ENV_PROPERTY, "true",
+        DYNAMIC_CONFIG_PATH_ENV_PROPERTY, propsFilePath.toString()
+    ));
+
+    var publicKeyLocation = new FileSystemResource(tmpDir.resolve("public.pem"));
+    var resourceServer = new OAuth2ResourceServerProperties();
+    resourceServer.getJwt().setPublicKeyLocation(publicKeyLocation);
+    var oauth = new OAuthProperties();
+    oauth.setResourceServer(resourceServer);
+
+    ops.persist(DynamicConfigOperations.PropertiesStructure.builder()
+        .auth(DynamicConfigOperations.PropertiesStructure.Auth.builder().oauth2(oauth).build())
+        .build());
+
+    String yaml = Files.readString(propsFilePath);
+    assertThat(yaml).contains("publicKeyLocation: " + publicKeyLocation.getURI());
+    assertThat(yaml).doesNotContain("FileSystemResource");
   }
 
   @Test
